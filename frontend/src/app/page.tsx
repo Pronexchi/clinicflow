@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 type Health = { status: string; postgres?: string; redis?: string };
 
 async function getHealth(): Promise<Health | null> {
@@ -13,9 +15,14 @@ async function getHealth(): Promise<Health | null> {
 export default async function Home() {
   const health = await getHealth();
   return (
-    <main style={{ maxWidth: 640, margin: "4rem auto", padding: "0 1rem" }}>
+    <main className="container narrow">
       <h1>ClinicFlow</h1>
       <p>Agendamento de consultas e prontuário simplificado.</p>
+      <p>
+        <Link href="/login" className="btn">
+          Entrar
+        </Link>
+      </p>
       <h2>Status da API</h2>
       <pre>{health ? JSON.stringify(health, null, 2) : "API indisponível"}</pre>
     </main>
