@@ -115,7 +115,9 @@ def test_somente_admin_remove_e_a_remocao_e_logica(as_admin, as_receptionist):
 @pytest.mark.django_db
 def test_busca_por_nome(as_receptionist):
     as_receptionist.post(URL, payload(), format="json")
-    as_receptionist.post(URL, payload(name="João Lima", cpf="11144477735"), format="json")
+    as_receptionist.post(
+        URL, payload(name="João Lima", cpf="11144477735", email="joao@exemplo.com"), format="json"
+    )
     response = as_receptionist.get(URL, {"search": "maria"})
     assert response.data["count"] == 1
     assert response.data["results"][0]["name"] == "Maria Souza"
@@ -124,7 +126,9 @@ def test_busca_por_nome(as_receptionist):
 @pytest.mark.django_db
 def test_busca_por_cpf_com_mascara(as_receptionist):
     as_receptionist.post(URL, payload(), format="json")
-    as_receptionist.post(URL, payload(name="João Lima", cpf="11144477735"), format="json")
+    as_receptionist.post(
+        URL, payload(name="João Lima", cpf="11144477735", email="joao@exemplo.com"), format="json"
+    )
     response = as_receptionist.get(URL, {"search": "529.982.247-25"})
     assert response.data["count"] == 1
     assert response.data["results"][0]["cpf"] == VALID_CPF
