@@ -202,3 +202,106 @@ export function createPatient(data: PatientInput): Promise<Patient> {
 export function deletePatient(id: number): Promise<void> {
   return request<void>(`/patients/${id}/`, { method: "DELETE" });
 }
+
+/* ---------- agenda (Fase 3) ---------- */
+
+export const CLINIC_TZ = "America/Fortaleza";
+
+export interface Professional {
+  id: number;
+  name: string;
+  specialty: string;
+  registration: string;
+  slot_minutes: number;
+  user: number | null;
+}
+
+export interface Appointment {
+  id: number;
+  patient: number;
+  patient_name: string;
+  professional: number;
+  professional_name: string;
+  specialty: string;
+  start: string;
+  end: string;
+  status: "scheduled" | "cancelled";
+  notes: string;
+  cancel_reason: string;
+}
+
+export interface Slot {
+  start: string;
+  end: string;
+}
+
+export const canManageAppointments = (role: Role) => role === "admin" || role === "receptionist";
+
+/** Data de hoje (AAAA-MM-DD) no fuso da clínica. */
+export function todayInClinic(): string {
+  return new Date().toLocaleDateString("sv-SE", { timeZone: CLINIC_TZ });
+}
+
+/** Hora (HH:MM) de um instante ISO, no fuso da clínica. */
+export function formatTime(iso: string): string {
+  return new Date(iso).toLocaleTimeString("pt-BR", {
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: CLINIC_TZ,
+  });
+}
+
+/** Mensagem amigável: usa o primeiro erro de campo devolvido pela API, se houver. */
+export function describeError(err: unknown, fallback: string): string {
+  if (err instanceof ApiError) {
+    const first = Object.values(err.fields)[0]?.[0];
+    return first ?? err.message;
+  }
+  return fallback;
+}
+
+export async function listProfessionals(): Promise<Professional[]> {
+  const page = await request<Page<Professional>>("/professionals/?page_size=100");
+  return page.results;
+}
+
+export function listSlots(professionalId: number, date: string): Promise<Slot[]> {
+  return request<Slot[]>(`/professionals/${professionalId}/slots/?date=${date}`);
+}
+
+export async function listAppointments(params: {
+  professional: number;
+  date: string;
+}): Promise<Appointment[]> {
+  const query = new URLSearchParams({
+    professional: String(params.professional),
+    date: params.date,
+    status: "scheduled",
+    page_size: "100",
+  });
+  const page = await request<Page<Appointment>>(`/appointments/?${query.toString()}`);
+  return page.results;
+}
+
+export function createAppointment(data: {
+  patient: number;
+  professional: number;
+  start: string;
+  notes?: string;
+}): Promise<Appointment> {
+  return request<Appointment>("/appointments/", { method: "POST", body: JSON.stringify(data) });
+}
+
+export function cancelAppointment(id: number, reason = ""): Promise<Appointment> {
+  return request<Appointment>(`/appointments/${id}/cancel/`, {
+    method: "POST",
+    body: JSON.stringify({ reason }),
+  });
+}
+
+export function rescheduleAppointment(id: number, start: string): Promise<Appointment> {
+  return request<Appointment>(`/appointments/${id}/reschedule/`, {
+    method: "POST",
+    body: JSON.stringify({ start }),
+  });
+}
