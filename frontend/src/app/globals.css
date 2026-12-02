@@ -197,3 +197,173 @@ tbody tr:last-child td {
   justify-content: flex-end;
   gap: 0.6rem;
 }
+
+/* ---------- Fase 3: agenda ---------- */
+
+.container.wide {
+  max-width: 1100px;
+}
+
+.nav {
+  display: flex;
+  gap: 1rem;
+  margin: 0 auto 0 2rem;
+}
+
+.nav a {
+  text-decoration: none;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.nav a:hover {
+  color: var(--primary);
+}
+
+select {
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 1rem;
+  background: #fff;
+}
+
+.agenda-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin: 1rem 0;
+}
+
+.agenda-controls label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+@media (max-width: 760px) {
+  .grid-2 {
+    grid-template-columns: 1fr;
+  }
+}
+
+.grid-2 h2 {
+  margin-top: 0;
+  font-size: 1.05rem;
+}
+
+.slots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.slot {
+  padding: 0.45rem 0.8rem;
+  border: 1px solid var(--primary);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--primary);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.slot:hover:not(:disabled) {
+  background: var(--primary);
+  color: #fff;
+}
+
+.slot:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.appt-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.appt {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.appt:last-child {
+  border-bottom: 0;
+}
+
+.appt-actions {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  margin: 1rem 0;
+  padding: 0.7rem 1rem;
+  background: #fff7e0;
+  border: 1px solid #f0d58a;
+  border-radius: 8px;
+}
+
+.notice {
+  color: var(--primary);
+  margin: 0.25rem 0;
+}
+
+.picker {
+  position: relative;
+  margin: 1rem 0;
+}
+
+.picker input {
+  width: 100%;
+}
+
+.picker-list {
+  list-style: none;
+  margin: 0.25rem 0 0;
+  padding: 0;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.picker-list button {
+  width: 100%;
+  padding: 0.6rem 0.8rem;
+  border: 0;
+  background: none;
+  text-align: left;
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+
+.picker-list button:hover {
+  background: #eef3f6;
+}
+
+.picker-selected {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  margin: 1rem 0;
+}

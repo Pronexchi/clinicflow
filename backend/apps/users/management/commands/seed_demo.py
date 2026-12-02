@@ -1,10 +1,14 @@
-from datetime import date
+from datetime import date, time, timedelta
 
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
+from django.utils import timezone
+from rest_framework.exceptions import ValidationError
 
 from apps.patients import cpf
 from apps.patients.models import Patient
+from apps.scheduling import services
+from apps.scheduling.models import Appointment, Professional, WorkingHours
 from apps.users.models import Role, User
 
 DEMO_PASSWORD = "clinicflow123"
@@ -24,14 +28,42 @@ DEMO_PATIENTS = [
     "Zeca Batista",
 ]
 
+MORNING = (time(8, 0), time(12, 0))
+AFTERNOON = (time(14, 0), time(18, 0))
+
+# (nome, especialidade, registro, duração, usuário de demo, {dia da semana: [janelas]})
+DEMO_PROFESSIONALS = [
+    ("Dr. Marcos Almeida", "Clínica geral", "CRM-CE 10001", 30, "medico",
+     {day: [MORNING, AFTERNOON] for day in range(0, 5)}),
+    ("Dra. Helena Prado", "Cardiologia", "CRM-CE 10002", 30, None,
+     {1: [MORNING], 3: [MORNING]}),
+    ("Dr. Rafael Menezes", "Dermatologia", "CRM-CE 10003", 20, None,
+     {0: [(time(13, 0), time(17, 0))], 2: [(time(13, 0), time(17, 0))], 4: [(time(13, 0), time(17, 0))]}),
+]
+
 
 class Command(BaseCommand):
-    help = "Cria usuários e pacientes fictícios para demonstração (só com DJANGO_DEBUG=1)."
+    help = "Cria usuários, pacientes, profissionais e consultas fictícios (só com DJANGO_DEBUG=1)."
 
     def handle(self, *args, **options):
         if not settings.DEBUG:
             raise CommandError("seed_demo só pode rodar com DJANGO_DEBUG=1.")
 
+        users = self._create_users()
+        new_patients = self._create_patients()
+        professionals = self._create_professionals(users)
+        booked = self._create_appointments(professionals)
+
+        self.stdout.write(
+            self.style.SUCCESS(
+                f"Pronto: {new_patients} pacientes novos, {len(professionals)} profissionais "
+                f"e {booked} consultas novas. "
+                f"Usuários de demo (senha {DEMO_PASSWORD}): recepcao, medico."
+            )
+        )
+
+    def _create_users(self):
+        users = {}
         for username, role, first_name, last_name in DEMO_USERS:
             user, created = User.objects.get_or_create(
                 username=username,
@@ -41,8 +73,11 @@ class Command(BaseCommand):
                 user.set_password(DEMO_PASSWORD)
                 user.save()
                 self.stdout.write(f"Usuário criado: {username} ({role})")
+            users[username] = user
+        return users
 
-        created_patients = 0
+    def _create_patients(self):
+        created_total = 0
         for index, name in enumerate(DEMO_PATIENTS, start=1):
             _, created = Patient.objects.get_or_create(
                 cpf=cpf.generate(index),
@@ -53,11 +88,55 @@ class Command(BaseCommand):
                     "email": f"paciente{index}@exemplo.com",
                 },
             )
-            created_patients += int(created)
+            created_total += int(created)
+        return created_total
 
-        self.stdout.write(
-            self.style.SUCCESS(
-                f"Pronto: {created_patients} pacientes novos. "
-                f"Usuários de demo (senha {DEMO_PASSWORD}): recepcao, medico."
+    def _create_professionals(self, users):
+        professionals = []
+        for name, specialty, registration, minutes, username, schedule in DEMO_PROFESSIONALS:
+            professional, _ = Professional.objects.get_or_create(
+                name=name,
+                defaults={
+                    "specialty": specialty,
+                    "registration": registration,
+                    "slot_minutes": minutes,
+                    "user": users.get(username) if username else None,
+                },
             )
-        )
+            if not professional.working_hours.exists():
+                for weekday, windows in schedule.items():
+                    for start_time, end_time in windows:
+                        WorkingHours.objects.create(
+                            professional=professional,
+                            weekday=weekday,
+                            start_time=start_time,
+                            end_time=end_time,
+                        )
+            professionals.append(professional)
+        return professionals
+
+    def _create_appointments(self, professionals):
+        patients = list(Patient.objects.filter(is_active=True).order_by("id")[:12])
+        if not patients:
+            return 0
+
+        today = timezone.localdate()
+        booked = 0
+        for offset in range(1, 8):
+            day = today + timedelta(days=offset)
+            for number, professional in enumerate(professionals):
+                if Appointment.objects.filter(professional=professional, start__date=day).exists():
+                    continue
+                slots = services.free_slots(professional, day)
+                for position in (0, 2):
+                    if position >= len(slots):
+                        continue
+                    patient = patients[(offset * 3 + number * 5 + position) % len(patients)]
+                    try:
+                        services.book_appointment(
+                            patient=patient, professional=professional, start=slots[position][0]
+                        )
+                        booked += 1
+                    except ValidationError:
+                        continue
+        return booked

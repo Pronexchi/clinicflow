@@ -35,16 +35,16 @@ No Windows (PowerShell), use `Copy-Item .env.example .env` no lugar do `cp`.
 
 ### Usuários de demonstração
 
-O comando `seed_demo` cria usuários e 25 pacientes fictícios (senha dos usuários: `clinicflow123`).
+O comando `seed_demo` cria usuários, 25 pacientes, 3 profissionais com horários e consultas dos próximos dias (senha dos usuários: `clinicflow123`).
 Ele só roda com `DJANGO_DEBUG=1`.
 
 | Usuário    | Perfil                | O que pode fazer em pacientes   |
 |------------|-----------------------|---------------------------------|
 | `recepcao` | Recepcionista         | listar, cadastrar e editar      |
-| `medico`   | Profissional de saúde | somente consultar               |
+| `medico`   | Profissional de saúde | somente consultar (vê a própria agenda, ligada ao Dr. Marcos Almeida) |
 | *(o seu superusuário)* | Administrador | tudo, incluindo remover |
 
-## API (Fase 2)
+## API
 
 | Método | Rota | Descrição | Perfis |
 |--------|------|-----------|--------|
@@ -56,7 +56,26 @@ Ele só roda com `DJANGO_DEBUG=1`.
 | POST/PATCH | `/api/patients/` | Cadastra e edita pacientes | recepcionista, admin |
 | DELETE | `/api/patients/{id}/` | Remoção lógica | admin |
 
-A busca aceita nome, CPF (com ou sem máscara), telefone e e-mail.
+| GET | `/api/professionals/` | Lista profissionais (busca por nome ou especialidade) | todos |
+| POST/PATCH/DELETE | `/api/professionals/` | Gestão de profissionais | admin |
+| GET | `/api/professionals/{id}/slots/?date=AAAA-MM-DD` | Horários livres do dia | todos |
+| GET/POST/PATCH/DELETE | `/api/working-hours/?professional=` | Horários de atendimento por dia da semana | leitura: todos · escrita: admin |
+| GET | `/api/appointments/?professional=&patient=&date=&date_from=&date_to=&status=` | Consultas (o profissional vê só as próprias) | todos |
+| POST | `/api/appointments/` | Agenda uma consulta | recepcionista, admin |
+| POST | `/api/appointments/{id}/reschedule/` | Remarca (`{"start": ...}`) | recepcionista, admin |
+| POST | `/api/appointments/{id}/cancel/` | Cancela (`{"reason": ...}`, opcional) | recepcionista, admin |
+
+A busca de pacientes aceita nome, CPF (com ou sem máscara), telefone e e-mail.
+
+### Regras da agenda
+
+- A consulta dura o tempo definido no profissional (`slot_minutes`); o fim é calculado pelo servidor.
+- O horário precisa estar **no futuro**, dentro de uma janela de atendimento do profissional e alinhado à grade de consultas.
+- **Conflito de horário:** o mesmo profissional não atende duas consultas ao mesmo tempo, e o mesmo paciente não pode estar em duas consultas simultâneas. Consultas canceladas liberam o horário.
+- A reserva trava a linha do profissional dentro de uma transação (`select_for_update`), então duas reservas simultâneas não passam pela checagem de conflito ao mesmo tempo.
+- Datas e horas são tratadas no fuso `America/Fortaleza`.
+
+Profissionais e horários de atendimento são cadastrados pelo painel `/admin/` (ou pela API) nesta fase.
 
 ## Decisões de projeto
 
@@ -76,6 +95,6 @@ docker compose exec backend pytest
 
 - [x] Fase 1: fundação (Docker Compose, Django, Next.js, CI)
 - [x] Fase 2: autenticação, perfis e CRUD de pacientes
-- [ ] Fase 3: agenda e agendamentos com validação de conflito
+- [x] Fase 3: agenda e agendamentos com validação de conflito
 - [ ] Fase 4: prontuário (MongoDB) e cache de horários (Redis)
 - [ ] Fase 5: auditoria, README com prints e deploy
