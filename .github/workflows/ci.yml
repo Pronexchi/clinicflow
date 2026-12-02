@@ -22,9 +22,13 @@ jobs:
       redis:
         image: redis:7-alpine
         ports: ["6379:6379"]
+      mongo:
+        image: mongo:4.4
+        ports: ["27017:27017"]
     env:
       POSTGRES_HOST: localhost
       REDIS_URL: redis://localhost:6379/0
+      MONGO_URL: mongodb://localhost:27017
     defaults:
       run:
         working-directory: backend

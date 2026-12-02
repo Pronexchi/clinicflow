@@ -3,12 +3,13 @@ from datetime import date, time, timedelta
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import APIException, ValidationError
 
 from apps.patients import cpf
 from apps.patients.models import Patient
+from apps.records import services as record_services
 from apps.scheduling import services
-from apps.scheduling.models import Appointment, Professional, WorkingHours
+from apps.scheduling.models import Appointment, AppointmentStatus, Professional, WorkingHours
 from apps.users.models import Role, User
 
 DEMO_PASSWORD = "clinicflow123"
@@ -53,11 +54,12 @@ class Command(BaseCommand):
         new_patients = self._create_patients()
         professionals = self._create_professionals(users)
         booked = self._create_appointments(professionals)
+        evolutions = self._create_evolutions(professionals)
 
         self.stdout.write(
             self.style.SUCCESS(
                 f"Pronto: {new_patients} pacientes novos, {len(professionals)} profissionais "
-                f"e {booked} consultas novas. "
+                f"{booked} consultas e {evolutions} evoluções de prontuário novas. "
                 f"Usuários de demo (senha {DEMO_PASSWORD}): recepcao, medico."
             )
         )
@@ -140,3 +142,32 @@ class Command(BaseCommand):
                     except ValidationError:
                         continue
         return booked
+
+    def _create_evolutions(self, professionals):
+        """Algumas evoluções de exemplo para os pacientes do Dr. Marcos (usuário `medico`)."""
+        doctor = next((p for p in professionals if p.user_id), None)
+        if doctor is None:
+            return 0
+        patient_ids = list(
+            Appointment.objects.filter(professional=doctor, status=AppointmentStatus.SCHEDULED)
+            .order_by("patient_id")
+            .values_list("patient_id", flat=True)
+            .distinct()[:3]
+        )
+        created = 0
+        try:
+            for patient in Patient.objects.filter(pk__in=patient_ids):
+                if record_services.count_evolutions(patient.pk):
+                    continue
+                record_services.add_evolution(
+                    patient=patient,
+                    author=doctor.user,
+                    professional=doctor,
+                    text="Paciente em acompanhamento de rotina. Sem queixas no momento; manter conduta.",
+                )
+                created += 1
+        except APIException:
+            self.stdout.write(
+                self.style.WARNING("MongoDB indisponível: evoluções de demonstração não foram criadas.")
+            )
+        return created

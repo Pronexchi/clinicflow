@@ -305,3 +305,59 @@ export function rescheduleAppointment(id: number, start: string): Promise<Appoin
     body: JSON.stringify({ start }),
   });
 }
+
+/* ---------- prontuário (Fase 4) ---------- */
+
+export interface Evolution {
+  id: string;
+  patient_id: number;
+  author_name: string;
+  professional_name: string;
+  specialty: string;
+  appointment_id: number | null;
+  text: string;
+  created_at: string;
+}
+
+export interface EvolutionPage {
+  count: number;
+  page: number;
+  page_size: number;
+  results: Evolution[];
+}
+
+// Espelham as regras do backend: o administrador só lê; a recepção não acessa.
+export const canReadRecord = (role: Role) => role === "admin" || role === "professional";
+export const canWriteRecord = (role: Role) => role === "professional";
+
+export const RECORD_PAGE_SIZE = 10;
+
+/** Data e hora (dd/mm/aaaa HH:MM) no fuso da clínica. */
+export function formatDateTime(iso: string): string {
+  return new Date(iso).toLocaleString("pt-BR", {
+    dateStyle: "short",
+    timeStyle: "short",
+    timeZone: CLINIC_TZ,
+  });
+}
+
+export function getPatient(id: number): Promise<Patient> {
+  return request<Patient>(`/patients/${id}/`);
+}
+
+export function listEvolutions(patientId: number, page: number): Promise<EvolutionPage> {
+  return request<EvolutionPage>(
+    `/patients/${patientId}/evolutions/?page=${page}&page_size=${RECORD_PAGE_SIZE}`,
+  );
+}
+
+export function createEvolution(
+  patientId: number,
+  text: string,
+  appointment?: number,
+): Promise<Evolution> {
+  return request<Evolution>(`/patients/${patientId}/evolutions/`, {
+    method: "POST",
+    body: JSON.stringify(appointment ? { text, appointment } : { text }),
+  });
+}

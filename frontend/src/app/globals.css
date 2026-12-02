@@ -367,3 +367,42 @@ select {
   gap: 0.8rem;
   margin: 1rem 0;
 }
+
+/* ---------- Fase 4: prontuário ---------- */
+
+textarea {
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 1rem;
+  resize: vertical;
+}
+
+textarea:focus {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+.record-form {
+  margin: 1rem 0 1.5rem;
+}
+
+.record-form .actions {
+  justify-content: space-between;
+  align-items: center;
+}
+
+.record-entry {
+  margin-bottom: 0.8rem;
+}
+
+.record-meta {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.record-text {
+  margin: 0.5rem 0 0;
+  white-space: pre-wrap;
+}

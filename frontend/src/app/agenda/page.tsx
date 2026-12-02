@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -7,6 +8,7 @@ import AppHeader from "@/components/AppHeader";
 import PatientPicker, { type PatientOption } from "@/components/PatientPicker";
 import {
   canManageAppointments,
+  canReadRecord,
   cancelAppointment,
   createAppointment,
   describeError,
@@ -224,24 +226,34 @@ export default function AgendaPage() {
                     </strong>{" "}
                     · {appointment.patient_name}
                   </div>
-                  {canManage && (
-                    <div className="appt-actions">
-                      <button
-                        type="button"
+                  <div className="appt-actions">
+                    {canReadRecord(user.role) && (
+                      <Link
+                        href={`/patients/${appointment.patient}/record`}
                         className="btn btn-secondary"
-                        onClick={() => startReschedule(appointment)}
                       >
-                        Remarcar
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-danger"
-                        onClick={() => onCancel(appointment)}
-                      >
-                        Cancelar
-                      </button>
-                    </div>
-                  )}
+                        Prontuário
+                      </Link>
+                    )}
+                    {canManage && (
+                      <>
+                        <button
+                          type="button"
+                          className="btn btn-secondary"
+                          onClick={() => startReschedule(appointment)}
+                        >
+                          Remarcar
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-danger"
+                          onClick={() => onCancel(appointment)}
+                        >
+                          Cancelar
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </li>
               ))}
             </ul>

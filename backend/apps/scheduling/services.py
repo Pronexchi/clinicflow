@@ -1,11 +1,15 @@
 """Regras de negócio da agenda (reserva, remarcação, cancelamento e horários livres)."""
 from datetime import date, datetime, time, timedelta
+from time import time_ns
 
+from django.core.cache import cache
 from django.db import transaction
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from .models import Appointment, AppointmentStatus, Professional
+
+SLOTS_CACHE_SECONDS = 60
 
 
 def _scheduled():
@@ -56,39 +60,84 @@ def _validate_slot(*, professional, patient, start, end, exclude_id=None):
         raise ValidationError({"patient": "O paciente já tem uma consulta neste horário."})
 
 
-@transaction.atomic
+# ----------------------------- cache dos horários livres -----------------------------
+#
+# Cada profissional tem uma "versão" no Redis. A chave de cada dia inclui essa versão,
+# então invalidar tudo do profissional é só trocar a versão (as chaves antigas expiram
+# sozinhas pelo TTL). Assim não é preciso saber quais datas estão em cache.
+
+
+def _version_key(professional_id: int) -> str:
+    return f"slots:version:{professional_id}"
+
+
+def _slots_version(professional_id: int):
+    key = _version_key(professional_id)
+    version = cache.get(key)
+    if version is None:
+        cache.add(key, time_ns(), timeout=None)
+        version = cache.get(key) or 0
+    return version
+
+
+def slots_cache_key(professional_id: int, day: date) -> str:
+    return f"slots:{professional_id}:v{_slots_version(professional_id)}:{day.isoformat()}"
+
+
+def invalidate_slots(professional_id: int) -> None:
+    cache.set(_version_key(professional_id), time_ns(), timeout=None)
+
+
+def cached_free_slots(professional: Professional, day: date) -> list[tuple[datetime, datetime]]:
+    key = slots_cache_key(professional.pk, day)
+    cached = cache.get(key)
+    if cached is not None:
+        return [(datetime.fromisoformat(s), datetime.fromisoformat(e)) for s, e in cached]
+    slots = free_slots(professional, day)
+    cache.set(key, [(s.isoformat(), e.isoformat()) for s, e in slots], SLOTS_CACHE_SECONDS)
+    return slots
+
+
+# ------------------------------------ operações ------------------------------------
+
+
 def book_appointment(*, patient, professional, start, notes="", created_by=None) -> Appointment:
-    # Trava a linha do profissional: duas reservas simultâneas dele são processadas
-    # uma de cada vez, então a checagem de conflito abaixo não sofre corrida.
-    Professional.objects.select_for_update().get(pk=professional.pk)
-    end = start + timedelta(minutes=professional.slot_minutes)
-    _validate_slot(professional=professional, patient=patient, start=start, end=end)
-    return Appointment.objects.create(
-        patient=patient,
-        professional=professional,
-        start=start,
-        end=end,
-        notes=notes,
-        created_by=created_by,
-    )
+    with transaction.atomic():
+        # Trava a linha do profissional: duas reservas simultâneas dele são processadas
+        # uma de cada vez, então a checagem de conflito abaixo não sofre corrida.
+        Professional.objects.select_for_update().get(pk=professional.pk)
+        end = start + timedelta(minutes=professional.slot_minutes)
+        _validate_slot(professional=professional, patient=patient, start=start, end=end)
+        appointment = Appointment.objects.create(
+            patient=patient,
+            professional=professional,
+            start=start,
+            end=end,
+            notes=notes,
+            created_by=created_by,
+        )
+    # Depois do commit, para ninguém recachear o estado antigo.
+    invalidate_slots(professional.pk)
+    return appointment
 
 
-@transaction.atomic
 def reschedule_appointment(appointment: Appointment, start: datetime) -> Appointment:
     if appointment.status != AppointmentStatus.SCHEDULED:
         raise ValidationError({"detail": "Somente consultas agendadas podem ser remarcadas."})
-    professional = Professional.objects.select_for_update().get(pk=appointment.professional_id)
-    end = start + timedelta(minutes=professional.slot_minutes)
-    _validate_slot(
-        professional=professional,
-        patient=appointment.patient,
-        start=start,
-        end=end,
-        exclude_id=appointment.pk,
-    )
-    appointment.start = start
-    appointment.end = end
-    appointment.save(update_fields=["start", "end", "updated_at"])
+    with transaction.atomic():
+        professional = Professional.objects.select_for_update().get(pk=appointment.professional_id)
+        end = start + timedelta(minutes=professional.slot_minutes)
+        _validate_slot(
+            professional=professional,
+            patient=appointment.patient,
+            start=start,
+            end=end,
+            exclude_id=appointment.pk,
+        )
+        appointment.start = start
+        appointment.end = end
+        appointment.save(update_fields=["start", "end", "updated_at"])
+    invalidate_slots(appointment.professional_id)
     return appointment
 
 
@@ -98,6 +147,7 @@ def cancel_appointment(appointment: Appointment, reason: str = "") -> Appointmen
     appointment.status = AppointmentStatus.CANCELLED
     appointment.cancel_reason = reason
     appointment.save(update_fields=["status", "cancel_reason", "updated_at"])
+    invalidate_slots(appointment.professional_id)
     return appointment
 
 

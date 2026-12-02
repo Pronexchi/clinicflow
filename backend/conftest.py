@@ -1,4 +1,5 @@
 import pytest
+from django.core.cache import cache
 from rest_framework.test import APIClient
 
 from apps.users.models import Role, User
@@ -40,3 +41,10 @@ def as_receptionist(make_user):
 @pytest.fixture
 def as_professional(make_user):
     return _authenticated(make_user(Role.PROFESSIONAL))
+
+
+@pytest.fixture(autouse=True)
+def clear_cache():
+    """O Redis é compartilhado entre execuções: sem isso, ids repetidos leem cache antigo."""
+    cache.clear()
+    yield

@@ -2,9 +2,9 @@
 
 Sistema de agendamento de consultas com prontuário simplificado.
 
-**Stack:** Python, Django, DRF (JWT) · Next.js, React, TypeScript · PostgreSQL, Redis · Docker Compose · GitHub Actions
+**Stack:** Python, Django, DRF (JWT) · Next.js, React, TypeScript · PostgreSQL, MongoDB, Redis · Docker Compose · GitHub Actions
 
-> O MongoDB entra na Fase 4, para as evoluções do prontuário.
+> O MongoDB guarda as evoluções do prontuário. No `docker-compose.yml` ele usa a imagem `mongo:4.4`, a versão que subiu no ambiente de desenvolvimento (Docker Desktop no Windows). Em produção, use uma versão atual (por exemplo, MongoDB Atlas): o código só depende da variável `MONGO_URL`.
 
 ## Pré-requisitos
 
@@ -64,6 +64,8 @@ Ele só roda com `DJANGO_DEBUG=1`.
 | POST | `/api/appointments/` | Agenda uma consulta | recepcionista, admin |
 | POST | `/api/appointments/{id}/reschedule/` | Remarca (`{"start": ...}`) | recepcionista, admin |
 | POST | `/api/appointments/{id}/cancel/` | Cancela (`{"reason": ...}`, opcional) | recepcionista, admin |
+| GET | `/api/patients/{id}/evolutions/?page=&page_size=` | Evoluções do prontuário, da mais recente para a mais antiga | profissional (com consulta), admin |
+| POST | `/api/patients/{id}/evolutions/` | Registra uma evolução (`{"text": ..., "appointment": ...}`) | profissional (com consulta) |
 
 A busca de pacientes aceita nome, CPF (com ou sem máscara), telefone e e-mail.
 
@@ -76,6 +78,20 @@ A busca de pacientes aceita nome, CPF (com ou sem máscara), telefone e e-mail.
 - Datas e horas são tratadas no fuso `America/Fortaleza`.
 
 Profissionais e horários de atendimento são cadastrados pelo painel `/admin/` (ou pela API) nesta fase.
+
+### Prontuário (MongoDB)
+
+- Cada evolução é um documento na coleção `evolutions`, com índice por paciente e data.
+- **Quem acessa:** o profissional de saúde lê e escreve, mas só de pacientes que têm (ou tiveram) consulta agendada com ele; consulta cancelada não conta. O administrador só lê. A recepção não acessa.
+- **Histórico imutável:** não há rota para editar ou apagar uma evolução (a API responde 405). Correções entram como uma nova evolução.
+- **Auditoria:** toda leitura e escrita gera uma linha no logger `clinicflow.audit` (quem e qual paciente); na Fase 5 isso passa a ser gravado no banco.
+- Se o MongoDB cair, a API responde 503 com uma mensagem clara; o resto do sistema continua funcionando.
+
+### Cache de horários livres (Redis)
+
+- O endpoint de horários livres guarda o resultado de cada profissional e dia por 60 segundos.
+- Cada profissional tem uma **versão** no Redis, que entra na chave do cache. Agendar, remarcar, cancelar ou alterar horários de atendimento troca a versão, o que invalida todas as datas dele de uma vez.
+- Se o Redis cair, a API continua respondendo (calcula os horários direto no banco) e só perde o cache.
 
 ## Decisões de projeto
 
@@ -96,5 +112,5 @@ docker compose exec backend pytest
 - [x] Fase 1: fundação (Docker Compose, Django, Next.js, CI)
 - [x] Fase 2: autenticação, perfis e CRUD de pacientes
 - [x] Fase 3: agenda e agendamentos com validação de conflito
-- [ ] Fase 4: prontuário (MongoDB) e cache de horários (Redis)
+- [x] Fase 4: prontuário (MongoDB) e cache de horários (Redis)
 - [ ] Fase 5: auditoria, README com prints e deploy

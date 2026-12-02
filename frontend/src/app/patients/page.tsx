@@ -9,6 +9,7 @@ import {
   ApiError,
   PAGE_SIZE,
   canDeletePatients,
+  canReadRecord,
   canWritePatients,
   deletePatient,
   formatCpf,
@@ -89,6 +90,8 @@ export default function PatientsPage() {
 
   const totalPages = Math.max(1, Math.ceil((data?.count ?? 0) / PAGE_SIZE));
   const showActions = canDeletePatients(user.role);
+  const showRecord = canReadRecord(user.role);
+  const columns = 4 + (showRecord ? 1 : 0) + (showActions ? 1 : 0);
 
   return (
     <>
@@ -121,6 +124,7 @@ export default function PatientsPage() {
                 <th>CPF</th>
                 <th>Nascimento</th>
                 <th>Telefone</th>
+                {showRecord && <th>Prontuário</th>}
                 {showActions && <th />}
               </tr>
             </thead>
@@ -131,6 +135,11 @@ export default function PatientsPage() {
                   <td>{formatCpf(patient.cpf)}</td>
                   <td>{formatDate(patient.birth_date)}</td>
                   <td>{patient.phone || "—"}</td>
+                  {showRecord && (
+                    <td>
+                      <Link href={`/patients/${patient.id}/record`}>Abrir</Link>
+                    </td>
+                  )}
                   {showActions && (
                     <td>
                       <button
@@ -146,7 +155,7 @@ export default function PatientsPage() {
               ))}
               {!loading && data?.results.length === 0 && (
                 <tr>
-                  <td colSpan={showActions ? 5 : 4} className="muted center">
+                  <td colSpan={columns} className="muted center">
                     Nenhum paciente encontrado.
                   </td>
                 </tr>

@@ -16,6 +16,13 @@ services:
   redis:
     image: redis:7-alpine
 
+  # Mongo 4.4: foi a versão que subiu no ambiente de desenvolvimento (Docker Desktop no Windows).
+  # Em produção, use uma versão atual (por exemplo, MongoDB Atlas).
+  mongo:
+    image: mongo:4.4
+    volumes:
+      - mongodata:/data/db
+
   backend:
     build: ./backend
     command: python manage.py runserver 0.0.0.0:8000
@@ -28,6 +35,8 @@ services:
       db:
         condition: service_healthy
       redis:
+        condition: service_started
+      mongo:
         condition: service_started
 
   frontend:
@@ -47,3 +56,4 @@ services:
 
 volumes:
   pgdata:
+  mongodata:

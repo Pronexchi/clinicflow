@@ -27,6 +27,7 @@ INSTALLED_APPS = [
     "apps.users",
     "apps.patients",
     "apps.scheduling",
+    "apps.records",
 ]
 
 MIDDLEWARE = [
@@ -73,7 +74,11 @@ CACHES = {
     "default": {
         "BACKEND": "django_redis.cache.RedisCache",
         "LOCATION": os.getenv("REDIS_URL", "redis://localhost:6379/0"),
-        "OPTIONS": {"CLIENT_CLASS": "django_redis.client.DefaultClient"},
+        "OPTIONS": {
+            "CLIENT_CLASS": "django_redis.client.DefaultClient",
+            # Se o Redis cair, a API continua funcionando (só perde o cache).
+            "IGNORE_EXCEPTIONS": True,
+        },
     }
 }
 
@@ -117,4 +122,17 @@ SPECTACULAR_SETTINGS = {
     "TITLE": "ClinicFlow API",
     "DESCRIPTION": "Agendamento de consultas e prontuário simplificado.",
     "VERSION": "0.1.0",
+}
+
+DJANGO_REDIS_LOG_IGNORED_EXCEPTIONS = True
+
+# Log de auditoria: quem leu e quem escreveu no prontuário (persistido na Fase 5).
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {"audit": {"format": "%(asctime)s %(message)s"}},
+    "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "audit"}},
+    "loggers": {
+        "clinicflow.audit": {"handlers": ["console"], "level": "INFO", "propagate": False},
+    },
 }

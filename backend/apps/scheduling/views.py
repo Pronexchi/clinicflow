@@ -56,7 +56,7 @@ class ProfessionalViewSet(viewsets.ModelViewSet):
         """Horários livres do profissional em um dia: ?date=AAAA-MM-DD."""
         professional = self.get_object()
         day = parse_date(request.query_params.get("date"), "date", required=True)
-        data = [{"start": s, "end": e} for s, e in services.free_slots(professional, day)]
+        data = [{"start": s, "end": e} for s, e in services.cached_free_slots(professional, day)]
         return Response(SlotSerializer(data, many=True).data)
 
 
